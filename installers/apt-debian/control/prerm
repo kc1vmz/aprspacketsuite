@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+case "$1" in
+    remove|upgrade|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            if [ "$1" = upgrade ] && systemctl is-active --quiet aprs-packet-suite.service; then
+                touch /run/aprs-packet-suite.was-active
+            fi
+            deb-systemd-invoke stop aprs-packet-suite.service
+        fi
+        ;;
+esac

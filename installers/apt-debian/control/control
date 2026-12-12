@@ -1,0 +1,11 @@
+Package: aprs-packet-suite
+Version: [[version]]
+Section: hamradio
+Priority: optional
+Architecture: all
+Maintainer: John Rokicki KC1VMZ <kc1vmz@gmail.com>
+Depends: openjdk-21-jre-headless | java21-runtime-headless, debconf (>= 0.5) | debconf-2.0, adduser, init-system-helpers (>= 1.54), systemd
+Homepage: https://www.kc1vmz.com
+Description: APRS Packet Suite
+ Tests APRS clients against simulated stations using KISS, TNC2, APRS-IS,
+ or HTTP NDJSON. Includes a web interface for test suites and transcripts.

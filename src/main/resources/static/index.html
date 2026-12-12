@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APRS Packet Suite</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/webjars/leaflet/1.9.4/leaflet.css">
+    <link rel="stylesheet" href="/suite.css">
+    <script src="/webjars/leaflet/1.9.4/leaflet.js" defer></script>
+    <script src="/station-controls.js" defer></script>
+    <script src="/suite-editor.js" defer></script>
+    <script src="/resource-groups.js" defer></script>
+    <script src="/suite-builder.js" defer></script>
+    <script src="/suite.js" defer></script>
+    <script src="/transfer.js" defer></script>
+</head>
+<body>
+<header>
+    <h1>APRS Packet Suite</h1>
+    <nav aria-label="Workspace">
+        <button data-kind="suites">Suites</button>
+        <button data-kind="packets">Packets</button>
+        <button data-kind="stations">Stations</button>
+        <button data-kind="expectations">Expectations</button>
+        <button data-kind="runs">Runs</button>
+        <button data-kind="transfer">Import / Export</button>
+        <button data-kind="help">Help</button>
+    </nav>
+</header>
+<main id="workspace">
+    <aside id="resource-sidebar">
+        <div class="title-row">
+            <h2 id="section-title">Suites</h2>
+            <button id="new">New</button>
+            <button id="open-suite-builder" type="button" hidden>Build suite</button>
+            <button id="new-group" hidden>New group</button>
+        </div>
+        <ul id="resources"></ul>
+    </aside>
+    <section aria-label="Resource details">
+        <p id="notice" role="status"></p>
+        <div id="help-panel" hidden>
+            <section aria-labelledby="help-description">
+                <h2 id="help-description">Description</h2>
+                <p>APRS Packet Suite is a powerful tool to validate APRS applications with the APRS specification.</p>
+                <p>By connecting an application to a TCP/IP-based radio interface (KISS, TNC2, APRS-IS) applications can receive and send packets and validate proper behavior.  Individual packets or a suite of packets can be sent allowing application developers to simulate packet traffic at the communication / TNC layer, without the need for internet or RF traffic to be generated.</p>
+            </section>
+            <section aria-labelledby="help-application-info">
+                <h2 id="help-application-info">Application information</h2>
+                <dl>
+                    <dt>Version</dt><dd id="help-version"></dd>
+                    <dt>Author</dt><dd id="help-author"></dd>
+                    <dt>Copyright year</dt><dd id="help-copyright"></dd>
+                    <dt>Website</dt><dd><a id="help-website" target="_blank" ></a></dd>
+                    <dt>License</dt><dd><a id="help-license" target="_blank" ></a></dd>
+                </dl>
+            </section>
+            <section aria-labelledby="help-rest-api">
+                <h2 id="help-rest-api">REST API documentation</h2>
+                <p><a href="/swagger-ui.html" target="_blank" rel="noopener">Open Swagger UI</a></p>
+                <p><a href="/v3/api-docs" target="_blank" rel="noopener">Open OpenAPI JSON</a></p>
+                <p><a href="/v3/api-docs.yaml" target="_blank" rel="noopener">Open OpenAPI YAML</a></p>
+            </section>
+        </div>
+        <div id="group-panel" hidden>
+            <h2 id="group-path"></h2>
+            <div class="group-detail-columns">
+                <section class="packet-group" aria-labelledby="group-children-heading">
+                    <div class="title-row">
+                        <h3 id="group-children-heading">Groups</h3>
+                        <div class="actions">
+                            <button id="group-add-child">New group</button>
+                            <button id="group-edit">Edit group</button>
+                            <button id="group-delete" class="danger-outline">Delete group</button>
+                        </div>
+                    </div>
+                    <ul id="group-children"></ul>
+                </section>
+                <section class="packet-group" aria-labelledby="group-resources-heading">
+                    <div class="title-row">
+                        <h3 id="group-resources-heading"></h3>
+                        <div class="actions"><button id="group-add-resource" class="primary"></button></div>
+                    </div>
+                    <ul id="group-resources"></ul>
+                </section>
+            </div>
+        </div>
+        <div id="transfer-panel" hidden>
+            <a class="button primary" href="/api/v1/export" download>Export all as JSON</a>
+            <h2>Import from JSON</h2>
+            <label for="import-file">Choose an export file</label>
+            <input id="import-file" type="file" accept=".json,application/json">
+            <div id="import-selection" hidden>
+                <div class="actions">
+                    <button type="button" id="import-select-all">Select all</button>
+                    <button type="button" id="import-clear">Clear selection</button>
+                </div>
+                <div id="import-resources"></div>
+                <label id="import-groups-label" hidden><input id="import-groups" type="checkbox"> Include all groups, including empty groups</label>
+                <button id="import-review" class="primary" disabled>Review import</button>
+            </div>
+            <div id="import-plan" hidden>
+                <h3>Review import</h3>
+                <ul id="import-summary"></ul>
+                <button id="import-confirm" class="primary">Confirm import</button>
+            </div>
+        </div>
+        <form id="editor" hidden>
+            <div class="title-row">
+                <label id="document-label" for="document">Revision document</label>
+                <select id="revisions" aria-label="Revision"></select>
+            </div>
+            <textarea id="document" spellcheck="false" required></textarea>
+            <div id="packet-fields" hidden></div>
+            <fieldset id="suite-fields" hidden disabled></fieldset>
+            <fieldset id="expectation-fields" hidden disabled></fieldset>
+            <div class="actions">
+                <button type="submit" class="primary">Apply</button>
+                <button type="button" id="open-preview" hidden>Preview packet</button>
+                <button type="button" id="duplicate-suite" hidden>Duplicate suite</button>
+                <button type="button" id="move-resource" hidden>Move to group</button>
+                <button type="button" id="start-now" class="primary" hidden>Start Now</button>
+                <button type="button" id="delete-resource" class="danger-outline" hidden>Delete</button>
+            </div>
+        </form>
+        <form id="launch" hidden>
+            <label for="profile">Interface</label>
+            <select id="profile" required>
+                <option value="">Choose an interface</option>
+                <option value="KISS">KISS TCP</option>
+                <option value="TNC2">TNC2 packet stream</option>
+                <option value="TNC2_COMMAND">TAPR-style command session</option>
+                <option value="APRS_IS">APRS-IS TCP</option>
+                <option value="JSON">HTTP NDJSON</option>
+            </select>
+            <label id="run-port-label">TCP port
+                <input id="run-port" type="number" min="1" max="65535" step="1" placeholder="Automatic">
+            </label>
+            <p id="profile-note" hidden>The stream shares the application port. A transmit token is issued when the run starts.</p>
+            <p id="launch-error" role="alert" hidden></p>
+            <label id="keep-open-label"><input id="keep-open" type="checkbox"> Keep connection open</label>
+            <div class="actions">
+                <button id="cancel-launch" type="button" hidden>Cancel</button>
+                <button id="start" class="primary">Start selected revision</button>
+            </div>
+        </form>
+        <div id="run-panel" hidden>
+            <div class="title-row">
+                <h2 id="run-state"></h2>
+                <a id="download-run-report" class="button" download>Download report</a>
+                <button id="stop" hidden disabled>Stop run</button>
+                <button id="delete-run" class="danger-outline" hidden>Delete run</button>
+            </div>
+            <p id="endpoint"></p>
+            <label id="run-transmit-credentials" hidden>Transmit token
+                <input id="run-transmit-token" type="text" readonly autocomplete="off" spellcheck="false">
+            </label>
+            <section class="packet-group" aria-labelledby="run-summary-heading">
+                <div class="title-row">
+                    <h3 id="run-summary-heading">Run summary</h3>
+                    <label><input id="run-failures-only" type="checkbox"> Failures only</label>
+                </div>
+                <p id="run-assertion-totals"></p>
+                <p id="run-no-assertions">No assertions recorded.</p>
+                <div id="run-assertions"></div>
+            </section>
+            <form id="inject" hidden>
+                <fieldset id="inject-fields" class="actions">
+                    <legend>Queue traffic</legend>
+                    <label>Content
+                        <select id="inject-kind">
+                            <option value="packets">Saved packet</option>
+                            <option value="inline">One-off packet</option>
+                            <option value="suites">Saved suite</option>
+                        </select>
+                    </label>
+                    <label id="inject-resource-label">Revision <select id="inject-resource"></select></label>
+                    <div id="inject-source-fields" class="actions">
+                        <label>Station <select id="inject-stations"></select></label>
+                        <label>Source <input id="inject-source" value="N0T001" maxlength="12" autocomplete="off"></label>
+                    </div>
+                    <label id="inject-expect-label">Response <select id="inject-expect"></select></label>
+                    <div id="inline-label" hidden><div id="inline-packet"></div></div>
+                    <label><input id="inject-priority" type="checkbox"> Interrupt current execution</label>
+                    <button class="primary">Queue</button>
+                </fieldset>
+            </form>
+            <h3>Transcript</h3>
+            <div class="transcript">
+                <table>
+                    <thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead>
+                    <tbody id="events"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</main>
+<dialog id="duplicate-suite-dialog" aria-labelledby="duplicate-suite-title">
+    <form id="duplicate-suite-form">
+        <h2 id="duplicate-suite-title">Duplicate suite</h2>
+        <p id="duplicate-suite-source"></p>
+        <div class="packet-form">
+            <label>Suite name <input id="duplicate-suite-name" maxlength="160" required autofocus></label>
+            <label>Group <select id="duplicate-suite-group"></select></label>
+            <label class="packet-form-wide inherit-field"><input id="copy-suite-dependencies" type="checkbox"> Copy dependencies</label>
+            <small class="packet-form-wide">Copy the referenced packets, stations, and expectations so you can edit them independently.</small>
+        </div>
+        <p id="duplicate-suite-error" class="form-error" role="alert" hidden></p>
+        <div class="actions">
+            <button id="duplicate-suite-cancel" type="button">Cancel</button>
+            <button id="duplicate-suite-submit" class="primary" type="submit">Duplicate suite</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="suite-builder-dialog" aria-labelledby="suite-builder-title">
+    <form id="suite-builder-form">
+        <h2 id="suite-builder-title">Build suite</h2>
+        <fieldset id="suite-builder-settings">
+            <div class="packet-form">
+                <label class="packet-form-wide">Template
+                    <select id="builder-template">
+                        <option value="WEATHER">Emulate a weather station</option>
+                        <option value="MOVING">Emulate a station in motion</option>
+                        <option value="REPEATER">Advertise a repeater</option>
+                        <option value="MESSAGE_EXCHANGE">Exchange messages</option>
+                    </select>
+                </label>
+                <label class="packet-form-wide">Suite name <input id="builder-name" maxlength="160" required></label>
+                <label class="packet-form-wide">Saved station
+                    <select id="builder-station"><option value="">Manual entry</option></select>
+                </label>
+                <label class="packet-form-wide">Transmitting callsign <input id="builder-callsign" value="N0T001" maxlength="9" required></label>
+            </div>
+            <fieldset id="builder-location" class="packet-group packet-form">
+                <legend>Location</legend>
+                <label>Latitude <input id="builder-latitude" type="number" min="-90" max="90" step="any" required></label>
+                <label>Longitude <input id="builder-longitude" type="number" min="-180" max="180" step="any" required></label>
+            </fieldset>
+            <fieldset id="builder-timing" class="packet-group packet-form">
+                <legend>Timing</legend>
+                <label>Duty cycle (seconds) <input id="builder-duty" type="number" min="1" max="2147483647" value="120" required></label>
+                <label>Run duration (seconds) <input id="builder-duration" type="number" min="1" max="2147483647" value="600" required></label>
+            </fieldset>
+            <fieldset id="builder-weather" class="packet-group packet-form">
+                <legend>Weather readings</legend>
+                <label>First temperature (°F) <input id="builder-temperature" type="number" min="-99" max="999" value="68" required></label>
+                <label>Second temperature (°F) <input id="builder-next-temperature" type="number" min="-99" max="999" value="72" required></label>
+                <label>Wind direction (degrees) <input id="builder-wind-direction" type="number" min="0" max="360" value="220"></label>
+                <label>Wind speed (knots) <input id="builder-wind-speed" type="number" min="0" max="999" value="5"></label>
+            </fieldset>
+            <fieldset id="builder-moving" class="packet-group packet-form" hidden disabled>
+                <legend>Motion</legend>
+                <label>Course (degrees) <input id="builder-course" type="number" min="0" max="360" value="90" required></label>
+                <label>Speed (knots) <input id="builder-speed" type="number" min="1" max="999" value="30" required></label>
+            </fieldset>
+            <fieldset id="builder-repeater" class="packet-group packet-form" hidden disabled>
+                <legend>Repeater advertisement</legend>
+                <label>Object name <input id="builder-object-name" maxlength="9" required></label>
+                <label>Frequency (MHz) <input id="builder-frequency" type="number" min="0.001" max="999.999" step="0.001" required></label>
+                <label>CTCSS tone (Hz or off) <input id="builder-tone" maxlength="5"></label>
+                <label>Repeater offset (kHz, signed) <input id="builder-offset" type="number" min="-9900" max="9900" step="10"></label>
+            </fieldset>
+            <fieldset id="builder-messages" class="packet-group" hidden disabled>
+                <legend>Message exchanges</legend>
+                <div class="packet-form">
+                    <label>Client callsign <input id="builder-client" maxlength="9" required></label>
+                    <label>Number of exchanges <input id="builder-count" type="number" min="1" max="500" value="1" required></label>
+                    <label>Reply timeout (seconds) <input id="builder-timeout" type="number" min="1" max="300" value="5" required></label>
+                    <label class="inherit-field"><input id="builder-ack" type="checkbox"> Require a separate APRS ACK</label>
+                </div>
+                <div id="builder-exchanges"></div>
+            </fieldset>
+        </fieldset>
+        <div id="suite-builder-preview" hidden>
+            <p id="builder-plan-summary"></p>
+            <details open><summary>Resources to create</summary><ul id="builder-resources"></ul></details>
+            <details open><summary>Suite steps</summary><ol id="builder-steps"></ol></details>
+        </div>
+        <p id="builder-error" class="form-error" role="alert" hidden></p>
+        <div class="actions">
+            <button id="builder-cancel" type="button">Cancel</button>
+            <button id="builder-back" type="button" hidden>Back</button>
+            <button id="builder-submit" class="primary" type="submit">Preview suite</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="launch-dialog" aria-labelledby="launch-title" aria-describedby="launch-suite">
+    <h2 id="launch-title">Start suite</h2>
+    <p id="launch-suite"></p>
+</dialog>
+<dialog id="location-dialog" aria-labelledby="location-title">
+    <h2 id="location-title">Choose location</h2>
+    <p>Click the map or drag the marker to place the point.</p>
+    <div id="location-map" aria-label="Location map"></div>
+    <p id="location-coordinates" role="status"></p>
+    <form method="dialog" class="actions">
+        <button value="cancel">Cancel</button>
+        <button id="location-apply" class="primary" value="apply" disabled>Use location</button>
+    </form>
+</dialog>
+<dialog id="preview-dialog" aria-labelledby="preview-title">
+    <h2 id="preview-title">Packet preview</h2>
+    <div class="packet-form">
+        <label>Interface <select id="preview-profile"></select></label>
+        <label>Station <select id="preview-station"></select></label>
+    </div>
+    <pre id="preview-output" role="status"></pre>
+    <form method="dialog" class="actions"><button autofocus>Close</button></form>
+</dialog>
+<dialog id="add-step-dialog" aria-labelledby="add-step-title">
+    <form id="add-step-form" method="dialog">
+        <h2 id="add-step-title">Add Step</h2>
+        <div class="packet-form">
+            <label>Step type
+                <select id="add-step-type">
+                    <option value="SEND">Send packet</option>
+                    <option value="WAIT">Wait</option>
+                    <option value="GOTO">Go to step</option>
+                </select>
+            </label>
+            <fieldset id="add-send-fields" class="step-type-fields">
+                <label>Packet <select id="add-step-packet" required></select></label>
+                <label>Revision <select id="add-step-revision"></select></label>
+            </fieldset>
+            <fieldset id="add-wait-fields" class="step-type-fields" hidden disabled>
+                <label>Wait (seconds) <input id="add-step-wait" type="number" min="1" max="900" step="1" required></label>
+            </fieldset>
+            <fieldset id="add-goto-fields" class="step-type-fields" hidden disabled>
+                <label>Target step <select id="add-step-target" required></select></label>
+                <label>Jumps back <input id="add-step-jumps" type="number" min="1" max="1000" step="1" required></label>
+            </fieldset>
+        </div>
+        <div class="actions">
+            <button type="button" id="cancel-add-step">Cancel</button>
+            <button type="submit" class="primary">Add Step</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+    <form id="delete-form" method="dialog">
+        <h2 id="delete-title">Delete run?</h2>
+        <p id="delete-description">This permanently deletes the selected run and its transcript.</p>
+        <p id="delete-error" role="alert" hidden></p>
+        <div class="actions">
+            <button id="delete-cancel" value="cancel" autofocus>Cancel</button>
+            <button id="delete-confirm" class="danger" value="delete">Delete run</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="group-dialog" aria-labelledby="group-dialog-title">
+    <form id="group-form" method="dialog">
+        <h2 id="group-dialog-title"></h2>
+        <div class="packet-form">
+            <label id="group-name-label">Group name <input id="group-name" maxlength="160" required></label>
+            <label>Parent group <select id="group-parent"></select></label>
+        </div>
+        <p id="group-error" role="alert" hidden></p>
+        <div class="actions">
+            <button type="button" id="group-cancel">Cancel</button>
+            <button class="primary" id="group-apply" type="submit">Apply</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

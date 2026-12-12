@@ -1,0 +1,19 @@
+[Unit]
+Description=APRS Packet Suite
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=aprsps
+Group=aprsps
+WorkingDirectory=/var/lib/aprs-packet-suite
+ExecStart=/usr/bin/aprs-packet-suite
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+TimeoutStopSec=90
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+Template: aprs-packet-suite/port
+Type: string
+Default: 8100
+Description: HTTP port for APRS Packet Suite:
+ Choose a TCP port between 1024 and 65535.
+
+Template: aprs-packet-suite/database
+Type: string
+Default: /var/lib/aprs-packet-suite/data
+Description: Database directory:
+ Use a dedicated absolute directory. Package removal and purge preserve
+ databases. Existing script installations require a manual migration.
+
+Template: aprs-packet-suite/logs
+Type: string
+Default: /var/log/aprs-packet-suite
+Description: Application log directory:
+ Use a dedicated absolute directory. Package removal and purge preserve logs.
+
+Template: aprs-packet-suite/enable
+Type: boolean
+Default: true
+Description: Enable and start APRS Packet Suite automatically?
+ Choose no to install the application and start its systemd service later.

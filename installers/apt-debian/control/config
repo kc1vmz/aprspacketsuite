@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+. /usr/share/debconf/confmodule
+
+if [ ! -f /etc/default/aprs-packet-suite ]; then
+    for question in port database logs enable; do
+        db_input high "aprs-packet-suite/$question" || true
+    done
+    db_go
+fi

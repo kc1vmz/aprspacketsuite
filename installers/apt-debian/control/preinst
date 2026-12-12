@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+case "$1" in
+    install)
+        if [ -z "${2:-}" ]; then
+            if grep -q '^[[:space:]]*APRSPS_INSTALL_DIR=' /etc/environment 2>/dev/null \
+                || [ -e /etc/systemd/system/aprs-packet-suite.service ] \
+                || [ -L /etc/systemd/system/aprs-packet-suite.service ]; then
+                echo "A script-based or custom APRS Packet Suite installation exists." >&2
+                echo "Remove it separately and preserve its database before installing this package. No automatic migration is provided." >&2
+                exit 1
+            fi
+        fi
+        ;;
+esac

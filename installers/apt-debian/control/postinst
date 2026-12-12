@@ -1,0 +1,118 @@
+#!/bin/sh
+set -eu
+
+service=aprs-packet-suite.service
+restart_marker=/run/aprs-packet-suite.was-active
+
+case "$1" in
+    configure) ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        if [ -d /run/systemd/system ] && [ -f "$restart_marker" ]; then
+            systemctl daemon-reload
+            deb-systemd-invoke start "$service"
+            rm -f -- "$restart_marker"
+        fi
+        exit 0
+        ;;
+    *) exit 0 ;;
+esac
+
+. /usr/share/debconf/confmodule
+conf=/etc/default/aprs-packet-suite
+fresh=false
+if [ ! -f "$conf" ]; then
+    fresh=true
+    db_get aprs-packet-suite/port; SERVER_PORT=$RET
+    db_get aprs-packet-suite/database; APRSPS_DB_DIR=$RET
+    db_get aprs-packet-suite/logs; APRSPS_LOG_DIR=$RET
+    db_get aprs-packet-suite/enable; enable=$RET
+else
+    . "$conf"
+    enable=false
+fi
+db_stop
+
+: "${SERVER_PORT:=8100}" "${APRSPS_DB_DIR:=/var/lib/aprs-packet-suite/data}" "${APRSPS_LOG_DIR:=/var/log/aprs-packet-suite}"
+
+fail() {
+    echo "aprs-packet-suite: $*" >&2
+    exit 1
+}
+
+case "$SERVER_PORT" in *[!0-9]*|??????*) fail 'Invalid HTTP port.' ;; esac
+if [ "$SERVER_PORT" -lt 1024 ] || [ "$SERVER_PORT" -gt 65535 ]; then
+    fail 'HTTP port must be between 1024 and 65535.'
+fi
+
+validate_path() {
+    case "$1" in
+        *[!a-zA-Z0-9_./\ -]*|*/../*|*/..|*/./*|*/.|*//*|*/)
+            fail "Use a path without special characters, traversal, or a trailing slash: $1"
+            ;;
+    esac
+    case "$1" in
+        /var/lib/*|/var/log/*|/var/cache/*|/srv/*|/mnt/*|/media/*|/home/*/*|/opt/*/*) ;;
+        *) fail "Choose an absolute directory below /var/lib, /var/log, /var/cache, /srv, /mnt, /media, /home/user, or /opt/app: $1" ;;
+    esac
+    [ "$(readlink -m -- "$1")" = "$1" ] || fail "Symlinked directories are unsupported: $1"
+}
+
+create_directory() {
+    directory=$1
+    owner=$2
+    mode=$3
+    # Create as root only under existing root-controlled, non-writable parents.
+    parent=$(dirname -- "$directory")
+    while [ "$parent" != / ]; do
+        [ -d "$parent" ] && [ ! -L "$parent" ] && [ "$(stat -c %u -- "$parent")" = 0 ] +            || fail "Create $directory with owner $owner before installing."
+        permissions=$(stat -c %a -- "$parent")
+        [ "$((0$permissions & 022))" -eq 0 ] +            || fail "Create $directory with owner $owner before installing."
+        parent=$(dirname -- "$parent")
+    done
+    install -d -m "$mode" -o "$owner" -g "$owner" -- "$directory"
+}
+
+ensure_directory() {
+    if [ -e "$1" ] || [ -L "$1" ]; then
+        [ -d "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %U -- "$1")" = "$2" ] +            || fail "Existing directory must be owned by $2: $1"
+    else
+        create_directory "$@"
+    fi
+}
+
+validate_path "$APRSPS_DB_DIR"
+validate_path "$APRSPS_LOG_DIR"
+case "$APRSPS_DB_DIR/" in "$APRSPS_LOG_DIR/"*) fail 'Database and log directories must be separate.' ;; esac
+case "$APRSPS_LOG_DIR/" in "$APRSPS_DB_DIR/"*) fail 'Database and log directories must be separate.' ;; esac
+
+if ! getent passwd aprsps >/dev/null; then
+    adduser --system --group --home /var/lib/aprs-packet-suite --no-create-home --disabled-login aprsps
+fi
+ensure_directory /var/lib/aprs-packet-suite root 0755
+ensure_directory "$APRSPS_DB_DIR" aprsps 0750
+ensure_directory "$APRSPS_LOG_DIR" aprsps 0750
+
+if [ "$fresh" = true ]; then
+    tmp=$(mktemp /etc/default/aprs-packet-suite.XXXXXX)
+    trap 'rm -f -- "$tmp"' EXIT HUP INT TERM
+    printf '# APRS Packet Suite. Preserved during upgrades. Restart after editing.\n' > "$tmp"
+    printf "SERVER_PORT='%s'\nAPRSPS_DB_DIR='%s'\nAPRSPS_LOG_DIR='%s'\n" \
+        "$SERVER_PORT" "$APRSPS_DB_DIR" "$APRSPS_LOG_DIR" >> "$tmp"
+    chmod 0644 "$tmp"
+    mv -f -- "$tmp" "$conf"
+    trap - EXIT HUP INT TERM
+fi
+
+deb-systemd-helper unmask "$service" >/dev/null || true
+if [ "$fresh" = true ] && [ "$enable" = true ]; then
+    deb-systemd-helper enable "$service" >/dev/null
+else
+    deb-systemd-helper update-state "$service" >/dev/null
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    if { [ "$fresh" = true ] && [ "$enable" = true ]; } || [ -f "$restart_marker" ]; then
+        deb-systemd-invoke start "$service"
+    fi
+fi
+rm -f -- "$restart_marker"
